@@ -27,11 +27,24 @@ So the integration splits the picture in two:
 
 ### Where to find the history
 
-The statistics are named from the meter serial, e.g. `1281890 Energy total (24h)`. They are not entities (that is inherent to delayed-data statistics), so you view them via:
+The statistics are named from the meter serial, e.g. `1281890 Energy total (24h)`. They are not entities (that is inherent to delayed-data statistics), so they do not appear on the device page. You view them via:
 
-- **Energy Dashboard** → *Add consumption* → pick `<serial> Energy total (24h)` (and the two tariff series for a two-tariff plan, or `<serial> Energy exported` under Solar production once you have PV).
-- A **Statistics graph** card on any dashboard → pick the same series.
-- **Developer Tools → Statistics** → lists them all.
+- **Energy Dashboard** (see the next section).
+- A **Statistics graph** card on any dashboard: pick the same series.
+- **Developer Tools → Statistics**: lists them all, with IDs starting with `eac_cyprus:`.
+
+### Energy Dashboard setup
+
+Settings → Dashboards → Energy → Electricity grid:
+
+- **Energy imported from grid** ("Add consumption" in older Home Assistant versions): pick `<serial> Energy total (24h)`.
+- **Energy exported to grid** ("Add return" in older versions): pick `<serial> Energy exported`. Only needed if you feed energy back, e.g. from PV. It is grid export, not solar production, so it does not belong under Solar panels.
+
+On a two-tariff plan you can add `<serial> Energy peak tariff` and `<serial> Energy off-peak tariff` as two separate import sources instead of the total. Do not add the total together with the tariff series, or consumption is counted twice.
+
+How to tell the right entry in the dropdown: the integration's statistics start with the meter serial and have no area or device line underneath. An entry shown as "Area ▸ Device" is a sensor entity, not the imported history. The integration's own energy sensors are never offered there, because they carry no `state_class`.
+
+If no `<serial> ...` entries are listed, the history has not been imported yet. Check that you are on version 0.3.1 or later (0.3.0 fails to write statistics on current Home Assistant releases), then run the import action below.
 
 ## Load the full history
 
