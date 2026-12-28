@@ -9,6 +9,8 @@ on:
     # Re-run weekly so we catch breakage from upstream changes (HA core,
     # HACS rules) even when our own code hasn't changed.
     - cron: "23 4 * * 1"
+  # Manual runs, e.g. after GitHub disables the schedule for inactivity.
+  workflow_dispatch:
 
 jobs:
   hassfest:
