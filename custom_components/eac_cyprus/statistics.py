@@ -38,6 +38,11 @@ from homeassistant.components.recorder.statistics import (
 from homeassistant.const import UnitOfEnergy
 from homeassistant.core import HomeAssistant
 
+try:  # Home Assistant 2025.4+
+    from homeassistant.components.recorder.models import StatisticMeanType
+except ImportError:  # older cores only know the boolean `has_mean`
+    StatisticMeanType = None  # type: ignore[assignment,misc]
+
 from eac_dso_portal import Reading
 
 from .const import DOMAIN
@@ -52,6 +57,26 @@ def external_statistic_id(sp_id: str, channel_id: str) -> str:
     appending to the same series instead of orphaning it on every release.
     """
     return f"{DOMAIN}:{sp_id}_{channel_id}"
+
+
+def _metadata_compat() -> dict[str, object]:
+    """Version-dependent part of the statistics metadata.
+
+    The recorder replaced the boolean `has_mean` with `mean_type` and later
+    added a mandatory `unit_class`; current cores reject metadata that lacks
+    either one, while older cores do not know the new keys. Send exactly
+    what the running core's `StatisticMetaData` declares.
+    """
+    known = StatisticMetaData.__annotations__
+    extra: dict[str, object] = {}
+    if StatisticMeanType is not None and "mean_type" in known:
+        extra["mean_type"] = StatisticMeanType.NONE
+    else:
+        extra["has_mean"] = False
+    if "unit_class" in known:
+        # Matches EnergyConverter.UNIT_CLASS; kWh is one of its valid units.
+        extra["unit_class"] = "energy"
+    return extra
 
 
 def import_cumulative_history(
@@ -80,13 +105,13 @@ def import_cumulative_history(
 
     statistic_id = external_statistic_id(sp_id, channel_id)
 
-    metadata: StatisticMetaData = {
-        "has_mean": False,
+    metadata: StatisticMetaData = {  # type: ignore[typeddict-item]
         "has_sum": True,
         "name": display_name,
         "source": DOMAIN,
         "statistic_id": statistic_id,
         "unit_of_measurement": UnitOfEnergy.KILO_WATT_HOUR,
+        **_metadata_compat(),
     }
 
     stats: list[StatisticData] = []

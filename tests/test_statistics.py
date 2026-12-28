@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from enum import IntEnum
 from unittest.mock import patch
 
 from eac_dso_portal import Reading
@@ -10,7 +11,9 @@ from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.eac_cyprus.const import CONF_EMAIL, CONF_PASSWORD, DOMAIN
+from custom_components.eac_cyprus import statistics as stats_module
 from custom_components.eac_cyprus.statistics import (
+    _metadata_compat,
     external_statistic_id,
     import_cumulative_history,
 )
@@ -80,7 +83,9 @@ async def test_imports_cumulative_kwh_with_correct_metadata(
     assert metadata["statistic_id"] == "eac_cyprus:863224497404_mc-total"
     assert metadata["source"] == DOMAIN
     assert metadata["has_sum"] is True
-    assert metadata["has_mean"] is False
+    # Mean/unit-class keys depend on the core version, see _metadata_compat.
+    for key, value in _metadata_compat().items():
+        assert metadata[key] == value
     assert metadata["unit_of_measurement"] == UnitOfEnergy.KILO_WATT_HOUR
     # Display name is passed through verbatim (meter serial + channel label).
     assert metadata["name"] == "1281890 Energy total (24h)"
@@ -92,6 +97,51 @@ async def test_imports_cumulative_kwh_with_correct_metadata(
         assert s["sum"] == expected_reading
         # External statistics do not carry `state`; we only push `sum`.
         assert "state" not in s
+
+
+class _FakeMeanType(IntEnum):
+    NONE = 0
+    ARITHMETIC = 1
+
+
+class _LegacyMeta:
+    __annotations__ = {"has_mean": bool, "has_sum": bool}
+
+
+class _MeanTypeMeta:
+    __annotations__ = {"mean_type": _FakeMeanType, "has_sum": bool}
+
+
+class _CurrentMeta:
+    __annotations__ = {
+        "mean_type": _FakeMeanType,
+        "has_sum": bool,
+        "unit_class": str,
+    }
+
+
+def test_metadata_compat_legacy_core(monkeypatch) -> None:
+    """Cores without mean_type still get the boolean has_mean."""
+    monkeypatch.setattr(stats_module, "StatisticMeanType", None)
+    monkeypatch.setattr(stats_module, "StatisticMetaData", _LegacyMeta)
+    assert _metadata_compat() == {"has_mean": False}
+
+
+def test_metadata_compat_mean_type_without_unit_class(monkeypatch) -> None:
+    """Cores that have mean_type but no unit_class must not be sent the latter."""
+    monkeypatch.setattr(stats_module, "StatisticMeanType", _FakeMeanType)
+    monkeypatch.setattr(stats_module, "StatisticMetaData", _MeanTypeMeta)
+    assert _metadata_compat() == {"mean_type": _FakeMeanType.NONE}
+
+
+def test_metadata_compat_current_core(monkeypatch) -> None:
+    """Current cores require both mean_type and unit_class, and no has_mean."""
+    monkeypatch.setattr(stats_module, "StatisticMeanType", _FakeMeanType)
+    monkeypatch.setattr(stats_module, "StatisticMetaData", _CurrentMeta)
+    assert _metadata_compat() == {
+        "mean_type": _FakeMeanType.NONE,
+        "unit_class": "energy",
+    }
 
 
 async def test_coordinator_pushes_stats_for_cumulative_channel_only(
