@@ -10,7 +10,12 @@ from homeassistant.const import UnitOfEnergy
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.eac_cyprus.const import CONF_EMAIL, CONF_PASSWORD, DOMAIN
+from custom_components.eac_cyprus.const import (
+    CONF_EMAIL,
+    CONF_PASSWORD,
+    DOMAIN,
+    channel_label,
+)
 from custom_components.eac_cyprus import statistics as stats_module
 from custom_components.eac_cyprus.statistics import (
     _metadata_compat,
@@ -44,6 +49,14 @@ def test_external_statistic_id_format() -> None:
     sid = external_statistic_id("863224497404", "129343890428")
     assert sid == "eac_cyprus:863224497404_129343890428"
     assert ":" in sid
+
+
+def test_channel_labels() -> None:
+    """Known channel types get a friendly label, unknown ones keep the raw code."""
+    assert channel_label("S-KWH-24H") == "Energy total (24h)"
+    assert channel_label("S-KWH-NET-IMP-MMTR") == "Energy imported (net metering)"
+    assert channel_label("S-KWH-NET-EXP-MMTR") == "Energy exported (net metering)"
+    assert channel_label("S-SOMETHING-NEW") == "S-SOMETHING-NEW"
 
 
 async def test_no_op_when_no_cumulative_readings(hass: HomeAssistant) -> None:

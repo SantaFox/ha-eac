@@ -40,6 +40,8 @@ Settings → Dashboards → Energy → Electricity grid:
 - **Energy imported from grid** ("Add consumption" in older Home Assistant versions): pick `<serial> Energy total (24h)`.
 - **Energy exported to grid** ("Add return" in older versions): pick `<serial> Energy exported`. Only needed if you feed energy back, e.g. from PV. It is grid export, not solar production, so it does not belong under Solar panels.
 
+Net-metering meters (with PV) report different registers. There, pick `<serial> Energy imported (net metering)` for import and `<serial> Energy exported (net metering)` for export. Net import already equals peak plus off-peak, so the same either-or rule applies.
+
 On a two-tariff plan you can add `<serial> Energy peak tariff` and `<serial> Energy off-peak tariff` as two separate import sources instead of the total. Do not add the total together with the tariff series, or consumption is counted twice.
 
 How to tell the right entry in the dropdown: the integration's statistics start with the meter serial and have no area or device line underneath. An entry shown as "Area ▸ Device" is a sensor entity, not the imported history. The integration's own energy sensors are never offered there, because they carry no `state_class`.

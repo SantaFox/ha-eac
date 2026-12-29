@@ -38,6 +38,11 @@ CHANNEL_LABELS: dict[str, str] = {
     "S-KWH-NORMAL": "Energy peak tariff",
     "S-KWH-OFFPEAK": "Energy off-peak tariff",
     "S-KWH-EXP": "Energy exported",
+    # Net-metering meters (PV). The portal calls these "KWH-Net Import - MMTR"
+    # and "KWH-Net Export - MMTR". Net import equals peak + off-peak there, so
+    # it plays the role S-KWH-24H has on a consumption-only meter.
+    "S-KWH-NET-IMP-MMTR": "Energy imported (net metering)",
+    "S-KWH-NET-EXP-MMTR": "Energy exported (net metering)",
     "KWH-30MIN-LP-IMP": "Power import (30-min average)",
     "KWH-30MIN-LP-EXP": "Power export (30-min average)",
     "S-KVAH-24H": "Apparent energy",
