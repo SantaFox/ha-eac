@@ -31,6 +31,10 @@ SCAN_INTERVAL_CHOICES: tuple[int, ...] = (30, 60, 180, 360, 720, 1440)
 
 MANUFACTURER = "EAC (Electricity Authority of Cyprus)"
 
+# The portal reports naive timestamps in Cyprus wall-clock time, DST included.
+# Checked against an independent sub-meter in both winter and summer.
+PORTAL_TIME_ZONE = "Asia/Nicosia"
+
 # Friendly labels for the channel types EAC exposes (mcList[].type). Shared by
 # the sensor names and the external-statistic display names.
 CHANNEL_LABELS: dict[str, str] = {

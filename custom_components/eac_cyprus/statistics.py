@@ -26,7 +26,7 @@ running sum has to be synthesised. Tracked separately.
 from __future__ import annotations
 
 import logging
-from datetime import UTC
+from datetime import UTC, datetime, timedelta, tzinfo
 
 from homeassistant.components.recorder.models.statistics import (
     StatisticData,
@@ -37,6 +37,7 @@ from homeassistant.components.recorder.statistics import (
 )
 from homeassistant.const import UnitOfEnergy
 from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
 
 try:  # Home Assistant 2025.4+
     from homeassistant.components.recorder.models import StatisticMeanType
@@ -45,7 +46,7 @@ except ImportError:  # older cores only know the boolean `has_mean`
 
 from eac_dso_portal import Reading
 
-from .const import DOMAIN
+from .const import DOMAIN, PORTAL_TIME_ZONE
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -77,6 +78,26 @@ def _metadata_compat() -> dict[str, object]:
         # Matches EnergyConverter.UNIT_CLASS; kWh is one of its valid units.
         extra["unit_class"] = "energy"
     return extra
+
+
+def statistic_start(reading_dt: datetime, portal_tz: tzinfo) -> datetime:
+    """Hour bucket (UTC) that a cumulative reading taken at ``reading_dt`` closes.
+
+    The recorder reads ``sum`` as the running total at the END of the hour
+    that begins at ``start``. A register value read at 00:00 is the total at
+    the end of the previous day, so it belongs to the 23:00 bucket of that
+    day. Filing it under 00:00 would show each day's consumption on the
+    following day.
+
+    Naive timestamps are in the portal's local time, not UTC.
+    """
+    if reading_dt.tzinfo is None:
+        reading_dt = reading_dt.replace(tzinfo=portal_tz)
+    reading_utc = reading_dt.astimezone(UTC)
+    on_the_hour = reading_utc.replace(minute=0, second=0, microsecond=0)
+    if on_the_hour == reading_utc:
+        return on_the_hour - timedelta(hours=1)
+    return on_the_hour
 
 
 def import_cumulative_history(
@@ -114,18 +135,10 @@ def import_cumulative_history(
         **_metadata_compat(),
     }
 
-    stats: list[StatisticData] = []
-    for r in points:
-        # The portal's `dt` is naive ISO; daily readings sit at 00:00 Cyprus
-        # local time. Treat as UTC for now: a few hours of drift on a daily
-        # lifetime counter is invisible in Energy Dashboard. Proper TZ
-        # handling is a follow-up when we start importing 30-minute data.
-        start = r.dt.replace(minute=0, second=0, microsecond=0)
-        if start.tzinfo is None:
-            start = start.replace(tzinfo=UTC)
-        # `sum` is the running lifetime total at the end of the hour, which
-        # is exactly what the meter's cumulative reading already is.
-        stats.append({"start": start, "sum": r.reading})
+    portal_tz = dt_util.get_time_zone(PORTAL_TIME_ZONE) or UTC
+    stats: list[StatisticData] = [
+        {"start": statistic_start(r.dt, portal_tz), "sum": r.reading} for r in points
+    ]
 
     try:
         async_add_external_statistics(hass, metadata, stats)

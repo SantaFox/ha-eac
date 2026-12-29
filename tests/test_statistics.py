@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from zoneinfo import ZoneInfo
 from enum import IntEnum
 from unittest.mock import patch
 
@@ -19,6 +20,7 @@ from custom_components.eac_cyprus.const import (
 from custom_components.eac_cyprus import statistics as stats_module
 from custom_components.eac_cyprus.statistics import (
     _metadata_compat,
+    statistic_start,
     external_statistic_id,
     import_cumulative_history,
 )
@@ -104,12 +106,52 @@ async def test_imports_cumulative_kwh_with_correct_metadata(
     assert metadata["name"] == "1281890 Energy total (24h)"
 
     assert len(stats) == 3
-    for s, expected_reading in zip(stats, [2900.0, 2924.0, 2950.0], strict=True):
+    # Midnight readings in Cyprus summer time (UTC+3) close the 23:00 local
+    # bucket of the previous day, which is 20:00 UTC.
+    expected_starts = [
+        datetime(2026, 4, 30, 20, tzinfo=UTC),
+        datetime(2026, 5, 1, 20, tzinfo=UTC),
+        datetime(2026, 5, 2, 20, tzinfo=UTC),
+    ]
+    for s, start, reading in zip(
+        stats, expected_starts, [2900.0, 2924.0, 2950.0], strict=True
+    ):
+        assert s["start"] == start
         assert s["start"].tzinfo is UTC
-        assert s["start"].minute == 0 and s["start"].second == 0
-        assert s["sum"] == expected_reading
+        assert s["sum"] == reading
         # External statistics do not carry `state`; we only push `sum`.
         assert "state" not in s
+
+
+_NICOSIA = ZoneInfo("Asia/Nicosia")
+
+
+def test_statistic_start_midnight_winter() -> None:
+    """00:00 EET (UTC+2) is the end of the previous day's 23:00 bucket."""
+    assert statistic_start(datetime(2026, 12, 24), _NICOSIA) == datetime(
+        2026, 12, 23, 21, tzinfo=UTC
+    )
+
+
+def test_statistic_start_midnight_summer() -> None:
+    """Same reading time in EEST (UTC+3) lands one UTC hour earlier."""
+    assert statistic_start(datetime(2026, 7, 10), _NICOSIA) == datetime(
+        2026, 7, 9, 20, tzinfo=UTC
+    )
+
+
+def test_statistic_start_mid_hour() -> None:
+    """A reading inside an hour belongs to that hour's bucket."""
+    assert statistic_start(datetime(2026, 12, 24, 10, 30), _NICOSIA) == datetime(
+        2026, 12, 24, 8, tzinfo=UTC
+    )
+
+
+def test_statistic_start_keeps_aware_timestamps() -> None:
+    """An explicit offset wins over the portal time zone."""
+    assert statistic_start(
+        datetime(2026, 12, 24, 0, 0, tzinfo=UTC), _NICOSIA
+    ) == datetime(2026, 12, 23, 23, tzinfo=UTC)
 
 
 class _FakeMeanType(IntEnum):
